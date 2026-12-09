@@ -1,0 +1,288 @@
+{
+  "frameSize": [
+    24,
+    24
+  ],
+  "framesPerState": 4,
+  "facing": "right (flip horizontally for left)",
+  "footLineY": 20,
+  "centerX": 12,
+  "scaleSuggestion": 5,
+  "rendering": "nearest-neighbor only, never smooth",
+  "sheet": "spritesheet.png",
+  "notes": "No mouths by design: all expression is eyes + props. one-shot states: celebrate, squish, surprised, wave.",
+  "states": {
+    "idle": {
+      "row": 0,
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "category": "core",
+      "trigger": "default; nothing happening"
+    },
+    "walk": {
+      "row": 1,
+      "frames": 4,
+      "fps": 8,
+      "loop": true,
+      "category": "core",
+      "trigger": "while moving (follow cursor / wander)"
+    },
+    "wave": {
+      "row": 2,
+      "frames": 4,
+      "fps": 6,
+      "loop": false,
+      "category": "core",
+      "trigger": "app launch, session.created, user returns"
+    },
+    "ask": {
+      "row": 3,
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "category": "core",
+      "trigger": "permission.asked (hand raised) until permission.replied"
+    },
+    "sleep": {
+      "row": 4,
+      "frames": 4,
+      "fps": 3,
+      "loop": true,
+      "category": "core",
+      "trigger": "no mouse or agent activity for ~60s"
+    },
+    "thinking": {
+      "row": 5,
+      "frames": 4,
+      "fps": 5,
+      "loop": true,
+      "category": "agent",
+      "trigger": "session busy / waiting on the model"
+    },
+    "reading": {
+      "row": 6,
+      "frames": 4,
+      "fps": 5,
+      "loop": true,
+      "category": "agent",
+      "trigger": "tools: read, grep, glob, list"
+    },
+    "typing": {
+      "row": 7,
+      "frames": 4,
+      "fps": 8,
+      "loop": true,
+      "category": "agent",
+      "trigger": "tools: edit, write, patch"
+    },
+    "building": {
+      "row": 8,
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "category": "agent",
+      "trigger": "tool: bash"
+    },
+    "browsing": {
+      "row": 9,
+      "frames": 4,
+      "fps": 5,
+      "loop": true,
+      "category": "agent",
+      "trigger": "tools: webfetch, websearch"
+    },
+    "searching": {
+      "row": 10,
+      "frames": 4,
+      "fps": 5,
+      "loop": true,
+      "category": "agent",
+      "trigger": "grep-heavy bursts, find-in-files, debugging"
+    },
+    "loading": {
+      "row": 11,
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "category": "agent",
+      "trigger": "long operations (install, build, big tool call)"
+    },
+    "coffee": {
+      "row": 12,
+      "frames": 4,
+      "fps": 8,
+      "loop": true,
+      "category": "agent",
+      "trigger": "long session (1h+) or many tool calls in a row"
+    },
+    "idea": {
+      "row": 13,
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "category": "agent",
+      "trigger": "new user prompt received"
+    },
+    "confused": {
+      "row": 14,
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "category": "agent",
+      "trigger": "retry / unexpected output"
+    },
+    "flex": {
+      "row": 15,
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "category": "agent",
+      "trigger": "subagent or big task started"
+    },
+    "celebrate": {
+      "row": 16,
+      "frames": 4,
+      "fps": 8,
+      "loop": false,
+      "category": "outcome",
+      "trigger": "session.idle after work, tests pass (one-shot ~3s)"
+    },
+    "error": {
+      "row": 17,
+      "frames": 4,
+      "fps": 10,
+      "loop": true,
+      "category": "outcome",
+      "trigger": "session.error, tests fail hard"
+    },
+    "offline": {
+      "row": 18,
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "category": "outcome",
+      "trigger": "opencode server not reachable"
+    },
+    "sad": {
+      "row": 19,
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "category": "outcome",
+      "trigger": "task failed / gave up / rejected permission"
+    },
+    "happy": {
+      "row": 20,
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "category": "emotion",
+      "trigger": "cursor hovers nearby, small wins"
+    },
+    "love": {
+      "row": 21,
+      "frames": 4,
+      "fps": 5,
+      "loop": true,
+      "category": "emotion",
+      "trigger": "double-click / long pet"
+    },
+    "angry": {
+      "row": 22,
+      "frames": 4,
+      "fps": 10,
+      "loop": true,
+      "category": "emotion",
+      "trigger": "repeated failures, being poked too much"
+    },
+    "surprised": {
+      "row": 23,
+      "frames": 4,
+      "fps": 8,
+      "loop": false,
+      "category": "emotion",
+      "trigger": "sudden event (new window, loud notification)"
+    },
+    "shy": {
+      "row": 24,
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "category": "emotion",
+      "trigger": "being stared at: cursor sits on it for a while"
+    },
+    "cool": {
+      "row": 25,
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "category": "emotion",
+      "trigger": "after a big success, or random flex"
+    },
+    "wink": {
+      "row": 26,
+      "frames": 4,
+      "fps": 5,
+      "loop": true,
+      "category": "emotion",
+      "trigger": "random idle flourish"
+    },
+    "sleepy": {
+      "row": 27,
+      "frames": 4,
+      "fps": 3,
+      "loop": true,
+      "category": "emotion",
+      "trigger": "late night, or just before sleep (30s idle)"
+    },
+    "bored": {
+      "row": 28,
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "category": "emotion",
+      "trigger": "idle 20-40s with nothing going on"
+    },
+    "lookaround": {
+      "row": 29,
+      "frames": 4,
+      "fps": 5,
+      "loop": true,
+      "category": "cat",
+      "trigger": "idle flourish; cursor moved far away"
+    },
+    "loaf": {
+      "row": 30,
+      "frames": 4,
+      "fps": 3,
+      "loop": true,
+      "category": "cat",
+      "trigger": "long idle sit before sleeping; tail wags"
+    },
+    "wiggle": {
+      "row": 31,
+      "frames": 4,
+      "fps": 10,
+      "loop": true,
+      "category": "cat",
+      "trigger": "pre-pounce when cursor starts moving fast"
+    },
+    "squish": {
+      "row": 32,
+      "frames": 4,
+      "fps": 8,
+      "loop": false,
+      "category": "cat",
+      "trigger": "single click on the pet (one-shot ~1s)"
+    },
+    "dance": {
+      "row": 33,
+      "frames": 4,
+      "fps": 8,
+      "loop": true,
+      "category": "cat",
+      "trigger": "music playing (headphones on)"
+    }
+  }
+}

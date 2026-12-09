@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+
+# built binary
+Clawd
+ClaudePet
+
+# logs
+*.log
+
+# reference art only (not shipped)
+overview.gif
+preview.png
