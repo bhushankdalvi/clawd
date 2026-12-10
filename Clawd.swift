@@ -449,6 +449,7 @@ final class PetView: NSView {
     weak var controller: PetController?
     var debugLines: [String] = []
     var toyFrame: CGImage?
+    var toyOrigin = NSPoint(x: 98, y: 0)
     private var pressStartMouse = NSPoint.zero
     private var pressStartOrigin = NSPoint.zero
     private var dragged = false
@@ -511,8 +512,8 @@ final class PetView: NSView {
         if let toy = toyFrame {
             let ground = rect.minY + (24 - 20) * Self.scale
             let toyRect = NSRect(
-                x: rect.maxX,
-                y: ground,
+                x: toyOrigin.x,
+                y: ground + toyOrigin.y,
                 width: CGFloat(toy.width) * Self.scale,
                 height: CGFloat(toy.height) * Self.scale
             )
@@ -873,6 +874,12 @@ final class PetController {
     private var toyElapsed: TimeInterval = 0
     private var toyFps: Double = 6
     private var toyLoops = true
+    private var toyRolls = false
+    private var toyX: CGFloat = 98
+    private var toyDirection: CGFloat = 1
+    private var toyHopY: CGFloat = 0
+    private var toyHopVelocity: CGFloat = 0
+    private var nextToyHopAt = Date.distantPast
 
     private var agentPose: String?
     private var agentCaption = ""
@@ -1219,10 +1226,10 @@ final class PetController {
             pose = wanderTarget != nil ? "walk" : actionPose
         case .play:
             if now >= actionPoseUntil {
-                actionPose = ["lookaround", "wiggle", "happy", "wink"].randomElement() ?? "happy"
-                actionPoseUntil = now.addingTimeInterval(1.6)
+                actionPose = ["lookaround", "wiggle"].randomElement() ?? "wiggle"
+                actionPoseUntil = now.addingTimeInterval(1.2)
             }
-            pose = actionPose
+            pose = toyHopY > 6 ? "happy" : actionPose
         case .flourish:
             pose = actionPose
         case .doze:
@@ -1395,12 +1402,21 @@ final class PetController {
         toyFrameIndex = 0
         toyElapsed = 0
         toyName = name
+        toyX = PetView.spriteRect.maxX
+        toyDirection = Bool.random() ? 1 : -1
+        toyHopY = 0
+        toyHopVelocity = 0
+        nextToyHopAt = Date().addingTimeInterval(1.5)
+        toyRolls = ["ball", "bell_ball", "paper_ball", "yarn_pink", "yarn_blue"].contains(name)
+            || reactive == "ball_roll" || reactive == "yarn_roll"
         NSLog("pet: toy \(name) frames=\(toyFrames.count)")
     }
 
     private func stopToy() {
         toyFrames = []
         toyName = nil
+        toyHopY = 0
+        toyHopVelocity = 0
         view.toyFrame = nil
     }
 
@@ -1426,7 +1442,38 @@ final class PetController {
                 break
             }
         }
-        view.toyFrame = toyFrames[toyFrameIndex]
+        let frame = toyFrames[toyFrameIndex]
+        let width = CGFloat(frame.width) * PetView.scale
+        let maxX = max(PetView.spriteRect.maxX, view.bounds.width - width - 6)
+
+        if toyRolls {
+            toyX += toyDirection * 1.1
+            if toyX <= PetView.spriteRect.maxX {
+                toyX = PetView.spriteRect.maxX
+                toyDirection = 1
+            }
+            if toyX >= maxX {
+                toyX = maxX
+                toyDirection = -1
+            }
+            changed = true
+        } else {
+            toyX = PetView.spriteRect.maxX
+        }
+
+        if toyHopY == 0, actionPose == "wiggle", now >= nextToyHopAt {
+            toyHopVelocity = 3.0
+            nextToyHopAt = now.addingTimeInterval(Double.random(in: 0.8...1.6))
+        }
+        if toyHopY > 0 || toyHopVelocity > 0 {
+            toyHopVelocity -= 0.2
+            toyHopY = max(0, toyHopY + toyHopVelocity)
+            if toyHopY == 0 { toyHopVelocity = 0 }
+            changed = true
+        }
+
+        view.toyFrame = frame
+        view.toyOrigin = NSPoint(x: toyX, y: toyHopY)
         if changed { view.needsDisplay = true }
     }
 
