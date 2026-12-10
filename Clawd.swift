@@ -798,7 +798,7 @@ enum PetAction: String, CaseIterable {
         case .follow: return 3
         case .pounce: return 0.7
         case .wander: return 5
-        case .play: return 6
+        case .play: return 8
         case .flourish: return 3
         case .doze: return 6
         case .sleep: return 20
@@ -824,7 +824,7 @@ enum PetAction: String, CaseIterable {
         case .wander:
             return 0.1 + drives.boredom * 0.9 - drives.curiosity * 0.3
         case .play:
-            return 0.05 + drives.boredom * 0.8 + drives.curiosity * 0.4
+            return 0.12 + drives.boredom * 0.9 + drives.curiosity * 0.35
         case .flourish:
             return 0.05 + drives.boredom * 0.35
         case .doze:
@@ -867,6 +867,7 @@ final class PetController {
     private var stayUntil = Date.distantPast
 
     private var toy: ToySheet?
+    private var toyName: String?
     private var toyFrames: [CGImage] = []
     private var toyFrameIndex = 0
     private var toyElapsed: TimeInterval = 0
@@ -1393,10 +1394,13 @@ final class PetController {
 
         toyFrameIndex = 0
         toyElapsed = 0
+        toyName = name
+        NSLog("pet: toy \(name) frames=\(toyFrames.count)")
     }
 
     private func stopToy() {
         toyFrames = []
+        toyName = nil
         view.toyFrame = nil
     }
 
@@ -1453,6 +1457,7 @@ final class PetController {
             String(format: "ene %.2f  att %.2f", drives.energy, drives.attention),
             String(format: "com %.2f  idle %.0fs", drives.comfort, idleSeconds),
             String(format: "spd %.0f  dist %.0f", Double(mouseSpeed), Double(percepts.cursorDistance)),
+            "toy \(toyName ?? "-") \(toyFrames.isEmpty ? "" : "\(toyFrameIndex + 1)/\(toyFrames.count)")",
         ]
     }
 
@@ -1553,6 +1558,15 @@ final class PetController {
         player.playOneShot("wave", caption: "", returnTo: "idle")
     }
 
+    func forcePlay() {
+        let now = Date()
+        manualPose = nil
+        manualUntil = .distantPast
+        agentPose = nil
+        agentUntil = .distantPast
+        switchAction(.play, now: now)
+    }
+
     func thumbnail(for pose: String) -> NSImage? {
         guard let state = states[pose], let frame = sheet.frames(for: state).first else { return nil }
         return NSImage(cgImage: frame, size: NSSize(width: 16, height: 16))
@@ -1611,6 +1625,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         testItem.submenu = testMenu
         menu.addItem(testItem)
 
+        let playToy = NSMenuItem(title: "Play with toy", action: #selector(playWithToy(_:)), keyEquivalent: "")
+        playToy.target = self
+        menu.addItem(playToy)
+
         let behaviours = NSMenuItem(title: "Behaviours", action: #selector(toggleBehaviours(_:)), keyEquivalent: "")
         behaviours.target = self
         behaviours.state = .on
@@ -1637,6 +1655,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func testPose(_ sender: NSMenuItem) {
         guard let pose = sender.representedObject as? String else { return }
         controller?.setManual(pose: pose)
+    }
+
+    @objc private func playWithToy(_ sender: NSMenuItem) {
+        controller?.forcePlay()
     }
 
     @objc private func toggleBehaviours(_ sender: NSMenuItem) {
