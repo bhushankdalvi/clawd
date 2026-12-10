@@ -128,6 +128,7 @@ final class AnimationPlayer {
     private var oneShotReturn: String?
     private var forcedDuration: TimeInterval?
     private var forcedElapsed: TimeInterval = 0
+    private(set) var holdsLastFrame = false
 
     var currentFrame: CGImage? {
         guard !frames.isEmpty else { return nil }
@@ -161,6 +162,7 @@ final class AnimationPlayer {
     @discardableResult
     func playOneShot(_ pose: String, caption: String, returnTo: String, duration: TimeInterval? = nil) -> Bool {
         guard let state = states[pose] else { return false }
+        holdsLastFrame = false
         oneShotReturn = returnTo
         if state.loop {
             forcedDuration = duration ?? max(1.0, Double(state.frames) / max(state.fps, 0.1))
@@ -188,6 +190,21 @@ final class AnimationPlayer {
         return true
     }
 
+    // Keeps the final frame of the current one-shot on screen (used while the
+    // pet is being pressed/dragged) until releaseHold().
+    func holdLastFrame() {
+        holdsLastFrame = true
+    }
+
+    func releaseHold() {
+        guard holdsLastFrame else { return }
+        holdsLastFrame = false
+        if let next = oneShotReturn {
+            oneShotReturn = nil
+            _ = start(next, caption: caption)
+        }
+    }
+
     // Returns true when the visible frame changed.
     @discardableResult
     func tick(_ dt: TimeInterval) -> Bool {
@@ -208,6 +225,7 @@ final class AnimationPlayer {
         if !loops && index >= frames.count - 1 {
             holdElapsed += dt
             if holdElapsed >= frameDuration, let next = oneShotReturn {
+                if holdsLastFrame { return false }
                 oneShotReturn = nil
                 _ = start(next, caption: caption)
                 return true
@@ -338,7 +356,9 @@ final class PetView: NSView {
     var player: AnimationPlayer?
     weak var controller: PetController?
     var debugLines: [String] = []
-    private var pendingClick: DispatchWorkItem?
+    private var pressStartMouse = NSPoint.zero
+    private var pressStartOrigin = NSPoint.zero
+    private var dragged = false
 
     override var isFlipped: Bool { false }
 
@@ -350,17 +370,31 @@ final class PetView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount >= 2 {
-            pendingClick?.cancel()
-            pendingClick = nil
             controller?.doubleClick()
             return
         }
-        let work = DispatchWorkItem { [weak self] in
-            self?.controller?.click()
-            self?.pendingClick = nil
+        pressStartMouse = NSEvent.mouseLocation
+        pressStartOrigin = window?.frame.origin ?? .zero
+        dragged = false
+        controller?.pressBegan()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let window else { return }
+        let point = NSEvent.mouseLocation
+        let dx = point.x - pressStartMouse.x
+        let dy = point.y - pressStartMouse.y
+        if !dragged, hypot(dx, dy) > 3 {
+            dragged = true
+            controller?.dragBegan()
         }
-        pendingClick = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
+        guard dragged else { return }
+        window.setFrameOrigin(NSPoint(x: pressStartOrigin.x + dx, y: pressStartOrigin.y + dy))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        controller?.pressEnded(dragged: dragged)
+        dragged = false
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -721,6 +755,8 @@ final class PetController {
     private var actionPose = "idle"
     private var actionPoseUntil = Date.distantPast
     private var wanderTarget: NSPoint?
+    private var isDragging = false
+    private var stayUntil = Date.distantPast
 
     private var agentPose: String?
     private var agentCaption = ""
@@ -998,6 +1034,10 @@ final class PetController {
     // MARK: decision
 
     private func chooseAction(now: Date) {
+        if now < stayUntil {
+            if action != .rest { switchAction(.rest, now: now) }
+            return
+        }
         guard now.timeIntervalSince(actionSince) >= action.minDuration else { return }
 
         let scored = PetAction.allCases
@@ -1127,7 +1167,7 @@ final class PetController {
     }
 
     private func updateWalk(now: Date) {
-        guard agentPose == nil, manualPose == nil,
+        guard agentPose == nil, manualPose == nil, !isDragging,
               !percepts.cursorOver, !percepts.musicPlaying,
               !player.isPlayingOneShot else { return }
 
@@ -1253,18 +1293,39 @@ final class PetController {
 
     // MARK: user input
 
-    func click() {
+    func pressBegan() {
         let now = Date()
         idleSeconds = 0
-        pokeTimes = pokeTimes.filter { now.timeIntervalSince($0) < 8 }
-        pokeTimes.append(now)
-        drives.curiosity = clamp01(drives.curiosity + 0.2)
-        drives.boredom = clamp01(drives.boredom - 0.2)
-        switchAction(.rest, now: now)
+        drives.attention = clamp01(drives.attention + 0.2)
         player.playOneShot("squish", caption: "", returnTo: resolveBase(now: now).pose)
-        if pokeTimes.count >= 5 {
-            angryUntil = now.addingTimeInterval(5)
+        player.holdLastFrame()
+    }
+
+    func dragBegan() {
+        isDragging = true
+        wanderTarget = nil
+        switchAction(.rest, now: Date())
+    }
+
+    func pressEnded(dragged: Bool) {
+        let now = Date()
+        player.releaseHold()
+        isDragging = false
+
+        if dragged {
+            // Stay where it was put for a while instead of wandering back.
+            stayUntil = now.addingTimeInterval(8)
+            switchAction(.rest, now: now)
+        } else {
+            pokeTimes = pokeTimes.filter { now.timeIntervalSince($0) < 8 }
+            pokeTimes.append(now)
+            drives.curiosity = clamp01(drives.curiosity + 0.2)
+            drives.boredom = clamp01(drives.boredom - 0.2)
+            if pokeTimes.count >= 5 {
+                angryUntil = now.addingTimeInterval(5)
+            }
         }
+        savePosition()
     }
 
     func doubleClick() {

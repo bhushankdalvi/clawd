@@ -16,6 +16,8 @@ Unofficial fan project. Not affiliated with or endorsed by Anthropic.
   (habituation), or pounces when the cursor moves fast.
 - Happy on hover, shy when stared at, squish on click, love on double-click,
   angry when poked too much.
+- Press and hold to squish it, then drag it anywhere on screen; it stays put
+  for a few seconds after you drop it.
 - Dances while music plays (Music / Spotify), gets sleepy at night, sleeps after
   a long quiet spell and wakes when the mouse moves.
 
