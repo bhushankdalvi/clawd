@@ -20,6 +20,10 @@ Unofficial fan project. Not affiliated with or endorsed by Anthropic.
   for a few seconds after you drop it.
 - Dances while music plays (Music / Spotify), gets sleepy at night, sleeps after
   a long quiet spell and wakes when the mouse moves.
+- Occasionally pulls out one of the 15 pixel-art toys (yarn, ball, mouse, feather
+  wand, laser, box, fish, bell, cushion, hammer, button, duck, balloon, paper
+  ball) and plays with it; yarn, ball and the feather wand use their reactive
+  animations.
 
 **As an agent monitor** (with `pet.js` loaded)
 

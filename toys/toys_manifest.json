@@ -1,0 +1,95 @@
+{
+  "reactive": {
+    "sheet": "reactive_spritesheet.png",
+    "cellHeight": 16,
+    "sheetWidth": 144,
+    "groundRow": 15,
+    "facing": "right (flip for left)",
+    "rendering": "nearest-neighbor, scale 5",
+    "layout": "one row per toy, frames packed left to right from x=0, row height 16, unused cells transparent",
+    "boxSitComposite": {
+      "order": [
+        "box_sit_back",
+        "clawd",
+        "box_sit_front"
+      ],
+      "boxCellPlacement": "box cell is 24x16; Clawd frame is 24x24 and shares the same x origin",
+      "clawdYOffsetRelativeToBoxCellTop": {
+        "idle": -5,
+        "sleep": -5,
+        "loaf": -7
+      },
+      "note": "pick frame index i for back and front together"
+    },
+    "sprites": {
+      "yarn_unravel": {
+        "row": 0,
+        "frameWidth": 24,
+        "frames": 6,
+        "loop": false,
+        "notes": "strand grows; play reversed to rewind; ball anchor at x=6, strand starts x=10"
+      },
+      "yarn_roll": {
+        "row": 1,
+        "frameWidth": 24,
+        "frames": 4,
+        "loop": true,
+        "notes": "ball rolling right, strand trails left; flip for left"
+      },
+      "ball_roll": {
+        "row": 2,
+        "frameWidth": 16,
+        "frames": 4,
+        "loop": true,
+        "notes": "rolling in place; move the sprite for travel"
+      },
+      "feather_batted": {
+        "row": 3,
+        "frameWidth": 16,
+        "frames": 6,
+        "loop": false,
+        "notes": "one swing when batted; rod stays at bottom-left"
+      },
+      "box_sit_back": {
+        "row": 4,
+        "frameWidth": 24,
+        "frames": 4,
+        "loop": true,
+        "notes": "draw FIRST, flap wiggle"
+      },
+      "box_sit_front": {
+        "row": 5,
+        "frameWidth": 24,
+        "frames": 4,
+        "loop": true,
+        "notes": "draw LAST, over Clawd; same frame index as back"
+      }
+    }
+  },
+  "base": {
+    "sheet": "toys_spritesheet.png",
+    "frameSize": [
+      16,
+      16
+    ],
+    "framesPerToy": 4,
+    "groundRow": 15,
+    "rows": [
+      "yarn_pink",
+      "yarn_blue",
+      "ball",
+      "mouse",
+      "feather_wand",
+      "laser_dot",
+      "box",
+      "fish",
+      "bell_ball",
+      "cushion",
+      "hammer",
+      "button",
+      "duck",
+      "balloon",
+      "paper_ball"
+    ]
+  }
+}

@@ -109,6 +109,98 @@ final class SpriteSheet {
     }
 }
 
+// MARK: - Toy sheet
+
+struct ToyManifest: Decodable {
+    struct ReactiveSprite: Decodable {
+        let row: Int
+        let frameWidth: Int
+        let frames: Int
+        let loop: Bool
+        let notes: String?
+    }
+
+    struct Reactive: Decodable {
+        let sheet: String
+        let cellHeight: Int
+        let groundRow: Int
+        let sprites: [String: ReactiveSprite]
+    }
+
+    struct Base: Decodable {
+        let sheet: String
+        let frameSize: [Int]
+        let framesPerToy: Int
+        let groundRow: Int
+        let rows: [String]
+    }
+
+    let base: Base
+    let reactive: Reactive
+}
+
+final class ToySheet {
+    let manifest: ToyManifest
+    let baseRows: [String]
+
+    private let baseImage: CGImage
+    private let reactiveImage: CGImage
+    private var baseCache: [Int: [CGImage]] = [:]
+    private var reactiveCache: [String: [CGImage]] = [:]
+
+    init(manifestURL: URL, directory: URL) throws {
+        let data = try Data(contentsOf: manifestURL)
+        manifest = try JSONDecoder().decode(ToyManifest.self, from: data)
+        baseRows = manifest.base.rows
+
+        guard let base = Self.loadImage(directory.appendingPathComponent(manifest.base.sheet)),
+              let reactive = Self.loadImage(directory.appendingPathComponent(manifest.reactive.sheet)) else {
+            throw PetError.bad("toy sheets")
+        }
+        baseImage = base
+        reactiveImage = reactive
+    }
+
+    private static func loadImage(_ url: URL) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
+    func baseFrames(row: Int) -> [CGImage] {
+        if let cached = baseCache[row] { return cached }
+        let width = manifest.base.frameSize.first ?? 16
+        let height = manifest.base.frameSize.count > 1 ? manifest.base.frameSize[1] : 16
+        var frames: [CGImage] = []
+        for column in 0..<manifest.base.framesPerToy {
+            let rect = CGRect(x: column * width, y: row * height, width: width, height: height)
+            if let crop = baseImage.cropping(to: rect) { frames.append(crop) }
+        }
+        baseCache[row] = frames
+        return frames
+    }
+
+    func reactiveFrames(name: String) -> [CGImage] {
+        if let cached = reactiveCache[name] { return cached }
+        guard let sprite = manifest.reactive.sprites[name] else { return [] }
+        var frames: [CGImage] = []
+        for column in 0..<sprite.frames {
+            let rect = CGRect(
+                x: column * sprite.frameWidth,
+                y: sprite.row * manifest.reactive.cellHeight,
+                width: sprite.frameWidth,
+                height: manifest.reactive.cellHeight
+            )
+            if let crop = reactiveImage.cropping(to: rect) { frames.append(crop) }
+        }
+        reactiveCache[name] = frames
+        return frames
+    }
+
+    func reactiveSprite(_ name: String) -> ToyManifest.ReactiveSprite? {
+        manifest.reactive.sprites[name]
+    }
+}
+
 // MARK: - Animation player
 
 final class AnimationPlayer {
@@ -356,6 +448,7 @@ final class PetView: NSView {
     var player: AnimationPlayer?
     weak var controller: PetController?
     var debugLines: [String] = []
+    var toyFrame: CGImage?
     private var pressStartMouse = NSPoint.zero
     private var pressStartOrigin = NSPoint.zero
     private var dragged = false
@@ -414,6 +507,18 @@ final class PetView: NSView {
         } else {
             context.draw(frame, in: rect)
         }
+
+        if let toy = toyFrame {
+            let ground = rect.minY + (24 - 20) * Self.scale
+            let toyRect = NSRect(
+                x: rect.maxX,
+                y: ground,
+                width: CGFloat(toy.width) * Self.scale,
+                height: CGFloat(toy.height) * Self.scale
+            )
+            context.draw(toy, in: toyRect)
+        }
+
         drawCaption()
         drawDebug()
     }
@@ -684,7 +789,7 @@ struct Percepts {
 // One intention at a time. Utility decides what wins; commitment decides how
 // long it stays before it may change its mind.
 enum PetAction: String, CaseIterable {
-    case rest, watch, follow, pounce, wander, flourish, doze, sleep
+    case rest, watch, follow, pounce, wander, play, flourish, doze, sleep
 
     var minDuration: TimeInterval {
         switch self {
@@ -693,6 +798,7 @@ enum PetAction: String, CaseIterable {
         case .follow: return 3
         case .pounce: return 0.7
         case .wander: return 5
+        case .play: return 6
         case .flourish: return 3
         case .doze: return 6
         case .sleep: return 20
@@ -717,6 +823,8 @@ enum PetAction: String, CaseIterable {
             return (drives.curiosity > 0.75 && p.cursorSpeed > 850) ? 1.4 : 0
         case .wander:
             return 0.1 + drives.boredom * 0.9 - drives.curiosity * 0.3
+        case .play:
+            return 0.05 + drives.boredom * 0.8 + drives.curiosity * 0.4
         case .flourish:
             return 0.05 + drives.boredom * 0.35
         case .doze:
@@ -757,6 +865,13 @@ final class PetController {
     private var wanderTarget: NSPoint?
     private var isDragging = false
     private var stayUntil = Date.distantPast
+
+    private var toy: ToySheet?
+    private var toyFrames: [CGImage] = []
+    private var toyFrameIndex = 0
+    private var toyElapsed: TimeInterval = 0
+    private var toyFps: Double = 6
+    private var toyLoops = true
 
     private var agentPose: String?
     private var agentCaption = ""
@@ -808,7 +923,7 @@ final class PetController {
         self.sheet = sheet
         self.player = AnimationPlayer(states: mapped, sheet: sheet)
 
-        let rect = NSRect(x: 0, y: 0, width: 112, height: 112)
+        let rect = NSRect(x: 0, y: 0, width: 196, height: 128)
         self.window = PetWindow(
             contentRect: rect,
             styleMask: .borderless,
@@ -826,6 +941,13 @@ final class PetController {
         window.contentView = view
         view.player = player
         view.controller = self
+
+        if let manifestURL = Assets.url("toys/toys_manifest.json"),
+           let toySheet = try? ToySheet(manifestURL: manifestURL, directory: manifestURL.deletingLastPathComponent()) {
+            toy = toySheet
+        } else {
+            NSLog("pet: toys unavailable")
+        }
 
         music.start()
         opencode.start()
@@ -874,10 +996,9 @@ final class PetController {
     private func positionDefault() {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         let visible = screen.visibleFrame
-        window.setFrameOrigin(NSPoint(
-            x: visible.maxX - window.frame.width - 40,
-            y: visible.minY + 20
-        ))
+        // Put Clawd's sprite (not the whole transparent window) near the corner.
+        let x = visible.maxX - 40 - PetView.spriteRect.maxX
+        window.setFrameOrigin(NSPoint(x: max(visible.minX, x), y: visible.minY + 20))
     }
 
     func resetPosition() {
@@ -946,6 +1067,7 @@ final class PetController {
 
         updateInteractivity()
         updateWalk(now: now)
+        updateToy(dt: dt, now: now)
         updateOffline(now: now)
         updateDebug(now: now)
     }
@@ -1006,7 +1128,8 @@ final class PetController {
         let resting = action == .sleep || action == .doze
         drives.energy = clamp01(drives.energy + (resting ? 0.02 : -0.005) * dt)
 
-        let engaged = action == .follow || action == .pounce || action == .watch || action == .flourish
+        let engaged = action == .follow || action == .pounce || action == .watch
+            || action == .flourish || action == .play
         drives.boredom = clamp01(drives.boredom + (engaged ? -0.06 : 0.02) * dt)
 
         let near = max(0, 1 - percepts.cursorDistance / 500)
@@ -1041,6 +1164,7 @@ final class PetController {
         guard now.timeIntervalSince(actionSince) >= action.minDuration else { return }
 
         let scored = PetAction.allCases
+            .filter { $0 != .play || toy != nil }
             .map { ($0, $0.utility(drives, percepts)) }
             .sorted { $0.1 > $1.1 }
         guard let best = scored.first else { return }
@@ -1060,9 +1184,12 @@ final class PetController {
             actionPose = Bool.random() ? "cool" : "wink"
         case .rest:
             actionPose = "idle"
+        case .play:
+            startToy()
         default:
             break
         }
+        if next != .play { stopToy() }
     }
 
     // MARK: acting
@@ -1089,6 +1216,12 @@ final class PetController {
             pose = "wiggle"
         case .wander:
             pose = wanderTarget != nil ? "walk" : actionPose
+        case .play:
+            if now >= actionPoseUntil {
+                actionPose = ["lookaround", "wiggle", "happy", "wink"].randomElement() ?? "happy"
+                actionPoseUntil = now.addingTimeInterval(1.6)
+            }
+            pose = actionPose
         case .flourish:
             pose = actionPose
         case .doze:
@@ -1115,7 +1248,9 @@ final class PetController {
     }
 
     private func updateFacing() {
-        if action == .follow || action == .pounce {
+        if action == .play {
+            facingLeft = false
+        } else if action == .follow || action == .pounce {
             let dx = percepts.cursor.x - window.frame.midX
             if abs(dx) > 6 { facingLeft = dx < 0 }
         } else if action == .wander, let target = wanderTarget {
@@ -1224,6 +1359,71 @@ final class PetController {
             savePosition()
             lastPositionSave = now
         }
+    }
+
+    private func startToy() {
+        guard let toy, !toy.baseRows.isEmpty else { return }
+        let name = toy.baseRows.randomElement() ?? toy.baseRows[0]
+
+        var reactive: String?
+        switch name {
+        case "yarn_pink", "yarn_blue": reactive = "yarn_roll"
+        case "ball": reactive = "ball_roll"
+        case "feather_wand": reactive = "feather_batted"
+        default: break
+        }
+
+        if let reactive, let sprite = toy.reactiveSprite(reactive),
+           !toy.reactiveFrames(name: reactive).isEmpty {
+            toyFrames = toy.reactiveFrames(name: reactive)
+            toyLoops = sprite.loop
+            switch reactive {
+            case "yarn_roll": toyFps = 8
+            case "ball_roll": toyFps = 10
+            case "feather_batted": toyFps = 8
+            default: toyFps = 6
+            }
+        } else if let row = toy.baseRows.firstIndex(of: name) {
+            toyFrames = toy.baseFrames(row: row)
+            toyLoops = true
+            toyFps = name == "laser_dot" ? 10 : (name == "cushion" ? 3 : 6)
+        } else {
+            toyFrames = []
+        }
+
+        toyFrameIndex = 0
+        toyElapsed = 0
+    }
+
+    private func stopToy() {
+        toyFrames = []
+        view.toyFrame = nil
+    }
+
+    private func updateToy(dt: TimeInterval, now: Date) {
+        guard action == .play, !toyFrames.isEmpty,
+              now >= agentUntil, now >= manualUntil else {
+            if view.toyFrame != nil { view.toyFrame = nil }
+            return
+        }
+
+        toyElapsed += dt
+        let duration = 1.0 / toyFps
+        var changed = false
+        while toyElapsed >= duration {
+            toyElapsed -= duration
+            if toyFrameIndex + 1 < toyFrames.count {
+                toyFrameIndex += 1
+                changed = true
+            } else if toyLoops {
+                toyFrameIndex = 0
+                changed = true
+            } else {
+                break
+            }
+        }
+        view.toyFrame = toyFrames[toyFrameIndex]
+        if changed { view.needsDisplay = true }
     }
 
     private func updateInteractivity() {
