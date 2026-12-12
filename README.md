@@ -7,9 +7,7 @@ states over a local HTTP endpoint.
 
 Unofficial fan project. Not affiliated with or endorsed by Anthropic.
 
-<!-- Demo: capture the pet and drop it at docs/demo.gif, then uncomment:
 ![Clawd](docs/demo.gif)
--->
 
 ## What it does
 
