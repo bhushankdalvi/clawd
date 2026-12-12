@@ -450,9 +450,15 @@ final class PetView: NSView {
     var debugLines: [String] = []
     var toyFrame: CGImage?
     var toyOrigin = NSPoint(x: 98, y: 0)
+    var boxBackFrame: CGImage?
+    var boxFrontFrame: CGImage?
+    var boxSittingOffset: CGFloat = 0
+    var bobOffset: CGFloat = 0
     private var pressStartMouse = NSPoint.zero
     private var pressStartOrigin = NSPoint.zero
     private var dragged = false
+
+    static let boxRect = NSRect(x: 14, y: 42, width: 84, height: 56)
 
     override var isFlipped: Bool { false }
 
@@ -491,6 +497,23 @@ final class PetView: NSView {
         dragged = false
     }
 
+    override func rightMouseDown(with event: NSEvent) {
+        controller?.showContextMenu()
+    }
+
+    private var clawdDrawRect: NSRect {
+        guard boxBackFrame != nil else {
+            return Self.spriteRect.offsetBy(dx: 0, dy: bobOffset)
+        }
+        let top = Self.boxRect.maxY + boxSittingOffset
+        return NSRect(
+            x: Self.spriteRect.minX,
+            y: top - Self.spriteRect.height,
+            width: Self.spriteRect.width,
+            height: Self.spriteRect.height
+        )
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext,
               let frame = player?.currentFrame else { return }
@@ -498,7 +521,11 @@ final class PetView: NSView {
         context.interpolationQuality = .none
         context.setShouldAntialias(false)
 
-        let rect = Self.spriteRect
+        if let back = boxBackFrame {
+            context.draw(back, in: Self.boxRect)
+        }
+
+        let rect = clawdDrawRect
         if player?.facingLeft == true {
             context.saveGState()
             context.translateBy(x: rect.maxX, y: 0)
@@ -509,8 +536,12 @@ final class PetView: NSView {
             context.draw(frame, in: rect)
         }
 
+        if let front = boxFrontFrame {
+            context.draw(front, in: Self.boxRect)
+        }
+
         if let toy = toyFrame {
-            let ground = rect.minY + (24 - 20) * Self.scale
+            let ground = Self.spriteRect.minY + (24 - 20) * Self.scale
             let toyRect = NSRect(
                 x: toyOrigin.x,
                 y: ground + toyOrigin.y,
@@ -770,7 +801,7 @@ private func clamp01(_ value: CGFloat) -> CGFloat { min(1, max(0, value)) }
 struct Drives {
     var energy: Double = 0.85
     var boredom: Double = 0.15
-    var curiosity: Double = 0.35
+    var curiosity: Double = 0.45
     var attention: Double = 0
     var comfort: Double = 1
 }
@@ -807,8 +838,8 @@ enum PetAction: String, CaseIterable {
     }
 
     func utility(_ drives: Drives, _ p: Percepts) -> Double {
-        let sleepPressure = min(1, max(1 - drives.energy, p.idle / 120))
-        let late = p.lateNight ? 1.25 : 1.0
+        let sleepPressure = min(1, max(1 - drives.energy, p.idle / (p.lateNight ? 70 : 120)))
+        let late = p.lateNight ? 1.5 : 1.0
 
         switch self {
         case .rest:
@@ -880,6 +911,21 @@ final class PetController {
     private var toyHopY: CGFloat = 0
     private var toyHopVelocity: CGFloat = 0
     private var nextToyHopAt = Date.distantPast
+    private var nextToyAllowed = Date.distantPast
+
+    private var followStartedAt = Date.distantPast
+    private var followCooldownUntil = Date.distantPast
+    private var blinkUntil = Date.distantPast
+    private var nextBlinkAt = Date()
+
+    private var boxSitting = false
+    private var boxBackFrames: [CGImage] = []
+    private var boxFrontFrames: [CGImage] = []
+    private var boxFrameIndex = 0
+    private var boxElapsed: TimeInterval = 0
+    private let boxFps: Double = 4
+
+    var contextMenu: NSMenu?
 
     private var agentPose: String?
     private var agentCaption = ""
@@ -1064,6 +1110,7 @@ final class PetController {
 
         expireOverrides(now: now)
         let base = resolveBase(now: now)
+        updateBoxAndBob(now: now, dt: dt, basePose: base.pose)
         var changed = false
         if player.facingLeft != facingLeft {
             player.facingLeft = facingLeft
@@ -1147,8 +1194,12 @@ final class PetController {
             drives.curiosity = clamp01(drives.curiosity - 0.04 * dt)
         }
         if action == .follow {
-            // Habituation: chasing the same cursor gets old.
-            drives.curiosity = clamp01(drives.curiosity - 0.08 * dt)
+            // Habituation: chasing the same cursor gets old after a few seconds.
+            drives.curiosity = clamp01(drives.curiosity - 0.12 * dt)
+            if now.timeIntervalSince(followStartedAt) > 5 {
+                drives.curiosity = min(drives.curiosity, 0.12)
+                followCooldownUntil = now.addingTimeInterval(8)
+            }
         }
 
         if percepts.cursorOver {
@@ -1172,7 +1223,8 @@ final class PetController {
         guard now.timeIntervalSince(actionSince) >= action.minDuration else { return }
 
         let scored = PetAction.allCases
-            .filter { $0 != .play || toy != nil }
+            .filter { $0 != .play || (toy != nil && now >= nextToyAllowed && now >= agentUntil) }
+            .filter { $0 != .follow || now >= followCooldownUntil }
             .map { ($0, $0.utility(drives, percepts)) }
             .sorted { $0.1 > $1.1 }
         guard let best = scored.first else { return }
@@ -1187,6 +1239,23 @@ final class PetController {
         actionSince = now
         actionPoseUntil = .distantPast
         wanderTarget = nil
+
+        if next == .follow { followStartedAt = now }
+        if next == .play { nextToyAllowed = now.addingTimeInterval(90) }
+
+        boxSitting = false
+        if next == .sleep, let toy, Bool.random() {
+            let back = toy.reactiveFrames(name: "box_sit_back")
+            let front = toy.reactiveFrames(name: "box_sit_front")
+            if !back.isEmpty, !front.isEmpty {
+                boxSitting = true
+                boxBackFrames = back
+                boxFrontFrames = front
+                boxFrameIndex = 0
+                boxElapsed = 0
+            }
+        }
+
         switch next {
         case .flourish:
             actionPose = Bool.random() ? "cool" : "wink"
@@ -1219,7 +1288,16 @@ final class PetController {
             }
             pose = actionPose
         case .follow:
-            pose = percepts.cursorDistance > 70 ? "walk" : "happy"
+            if percepts.cursorDistance > 110 {
+                pose = "walk"
+            } else {
+                // Caught up: paw at it, then lose interest.
+                if now >= actionPoseUntil {
+                    actionPose = Bool.random() ? "wiggle" : "happy"
+                    actionPoseUntil = now.addingTimeInterval(0.8)
+                }
+                pose = actionPose
+            }
         case .pounce:
             pose = "wiggle"
         case .wander:
@@ -1270,11 +1348,24 @@ final class PetController {
         }
     }
 
+    private static let busyPoses: Set<String> = [
+        "thinking", "reading", "typing", "building", "browsing",
+        "searching", "loading", "coffee", "flex",
+    ]
+
     private func resolveBase(now: Date) -> (pose: String, caption: String) {
         if now < manualUntil, let manualPose {
             return (manualPose, manualCaption)
         }
         if now < agentUntil, let agentPose {
+            // A blink/glance now and then so a long busy state still feels alive.
+            if now >= nextBlinkAt {
+                blinkUntil = now.addingTimeInterval(0.12)
+                nextBlinkAt = now.addingTimeInterval(Double.random(in: 2.5...5))
+            }
+            if now < blinkUntil, Self.busyPoses.contains(agentPose) {
+                return ("idle", agentCaption)
+            }
             return (agentPose, agentCaption)
         }
         return (behaviourPose, behaviourCaption)
@@ -1288,25 +1379,35 @@ final class PetController {
     // MARK: movement
 
     private func randomWanderTarget() -> NSPoint? {
-        let center = NSPoint(x: window.frame.midX, y: window.frame.midY)
-        guard let screen = screen(containing: center) else { return nil }
+        let petCenter = NSPoint(x: window.frame.midX, y: window.frame.midY)
+        guard let screen = screen(containing: petCenter) else { return nil }
         let visible = screen.visibleFrame
         let maxX = visible.maxX - window.frame.width
         let maxY = visible.maxY - window.frame.height
         guard maxX > visible.minX, maxY > visible.minY else { return nil }
-        for _ in 0..<10 {
+
+        let screenCenter = NSPoint(x: visible.midX, y: visible.midY)
+        let maxDistance = max(1, hypot(visible.width, visible.height) / 2)
+        var best = NSPoint(x: visible.minX + 8, y: visible.minY + 8)
+        var bestScore = -1.0
+
+        for _ in 0..<16 {
             let point = NSPoint(
                 x: CGFloat.random(in: visible.minX...maxX),
                 y: CGFloat.random(in: visible.minY...maxY)
             )
-            if hypot(point.x - window.frame.origin.x, point.y - window.frame.origin.y) > 120 {
+            guard hypot(point.x - window.frame.origin.x, point.y - window.frame.origin.y) > 120 else { continue }
+            let centerDistance = hypot(point.x - screenCenter.x, point.y - screenCenter.y)
+            if centerDistance > bestScore {
+                bestScore = centerDistance
+                best = point
+            }
+            // Prefer spots away from the middle of the screen.
+            if Double.random(in: 0...1) < min(1, centerDistance / maxDistance * 1.8) {
                 return point
             }
         }
-        return NSPoint(
-            x: visible.midX - window.frame.width / 2,
-            y: visible.midY - window.frame.height / 2
-        )
+        return best
     }
 
     private func updateWalk(now: Date) {
@@ -1351,7 +1452,8 @@ final class PetController {
             return
         }
 
-        let step = min(2.0, distance)
+        let speed: CGFloat = distance < 40 ? max(0.9, distance / 40 * 2.8) : 2.8
+        let step = min(speed, distance)
         var newOrigin = origin
         newOrigin.x += dx / distance * step
         newOrigin.y += dy / distance * step
@@ -1477,6 +1579,36 @@ final class PetController {
         if changed { view.needsDisplay = true }
     }
 
+    private func updateBoxAndBob(now: Date, dt: TimeInterval, basePose: String) {
+        if boxSitting, basePose == "sleep" {
+            boxElapsed += dt
+            let duration = 1.0 / boxFps
+            var changed = false
+            while boxElapsed >= duration {
+                boxElapsed -= duration
+                if !boxBackFrames.isEmpty {
+                    boxFrameIndex = (boxFrameIndex + 1) % boxBackFrames.count
+                    changed = true
+                }
+            }
+            let index = min(boxFrameIndex, max(0, boxBackFrames.count - 1))
+            view.boxBackFrame = boxBackFrames.isEmpty ? nil : boxBackFrames[index]
+            view.boxFrontFrame = boxFrontFrames.isEmpty ? nil : boxFrontFrames[min(index, boxFrontFrames.count - 1)]
+            view.boxSittingOffset = 5 * PetView.scale
+            view.bobOffset = 0
+            if changed { view.needsDisplay = true }
+        } else {
+            view.boxBackFrame = nil
+            view.boxFrontFrame = nil
+            let calm = ["idle", "sleep", "sleepy", "loaf", "bored", "wink"].contains(basePose)
+            let bob = calm ? (sin(now.timeIntervalSinceReferenceDate * 2 * .pi * 0.35) * 1.2).rounded() : 0
+            if bob != view.bobOffset {
+                view.bobOffset = bob
+                view.needsDisplay = true
+            }
+        }
+    }
+
     private func updateInteractivity() {
         let over = spriteScreenRect.contains(NSEvent.mouseLocation)
         if window.ignoresMouseEvents == over {
@@ -1515,6 +1647,7 @@ final class PetController {
         NSLog("pet: state pose=\(pose) ttl=\(Int(ttl)) cap=\(caption)")
         lastStateAt = now
         idleSeconds = 0
+        nextBlinkAt = now.addingTimeInterval(1.5)
 
         guard let state = states[pose] else {
             NSLog("pet: unknown pose '\(pose)'")
@@ -1565,8 +1698,8 @@ final class PetController {
         isDragging = false
 
         if dragged {
-            // Stay where it was put for a while instead of wandering back.
-            stayUntil = now.addingTimeInterval(8)
+            // Resettle briefly where it was put, then wander again.
+            stayUntil = now.addingTimeInterval(2)
             switchAction(.rest, now: now)
         } else {
             pokeTimes = pokeTimes.filter { now.timeIntervalSince($0) < 8 }
@@ -1612,6 +1745,12 @@ final class PetController {
         agentPose = nil
         agentUntil = .distantPast
         switchAction(.play, now: now)
+    }
+
+    func showContextMenu() {
+        guard let menu = contextMenu else { return }
+        let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        menu.popUp(positioning: nil, at: point, in: view)
     }
 
     func thumbnail(for pose: String) -> NSImage? {
@@ -1697,6 +1836,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         item.menu = menu
         statusItem = item
+        controller.contextMenu = menu
     }
 
     @objc private func testPose(_ sender: NSMenuItem) {
