@@ -1,0 +1,23 @@
+{
+  "name": "opencode-clawd-pet",
+  "version": "0.1.0",
+  "description": "Desktop pet bridge for opencode: mirrors agent activity onto the Clawd pet.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "pet.js"
+  ],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "desktop-pet",
+    "clawd"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  }
+}

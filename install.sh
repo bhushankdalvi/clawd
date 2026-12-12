@@ -8,7 +8,7 @@ target="$config_dir/plugins/clawd"
 config="$config_dir/opencode.json"
 
 mkdir -p "$target"
-cp "$here/pet.js" "$target/pet.js"
+cp "$here/pet/pet.js" "$target/pet.js"
 cat > "$target/index.js" <<'EOF'
 export { default } from "./pet.js"
 EOF

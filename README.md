@@ -7,6 +7,10 @@ states over a local HTTP endpoint.
 
 Unofficial fan project. Not affiliated with or endorsed by Anthropic.
 
+<!-- Demo: capture the pet and drop it at docs/demo.gif, then uncomment:
+![Clawd](docs/demo.gif)
+-->
+
 ## What it does
 
 **As a pet**
@@ -37,11 +41,15 @@ Unofficial fan project. Not affiliated with or endorsed by Anthropic.
 | File | Purpose |
 | --- | --- |
 | `Clawd.swift` | the whole macOS app (window, sprite renderer, behaviour engine, HTTP server) |
-| `pet.js` | opencode plugin implementation |
-| `pet/index.js` | local plugin entrypoint (opencode V2 loads plugin directories) |
+| `pet/pet.js` | opencode plugin implementation (V2, with a best-effort V1 `server()` export) |
+| `pet/index.js` | plugin entrypoint (opencode V2 loads plugin directories) |
+| `pet/package.json` | npm package metadata (`opencode-clawd-pet`) |
+| `pet.js` | convenience re-export of `pet/pet.js` |
 | `spritesheet.png`, `manifest.json` | art and animation metadata |
+| `toys/` | toy spritesheets, reactive animations and their manifest |
 | `generate_sprites.py` | source of the art (regenerate the sheet with it) |
 | `install.sh` | installs the plugin globally for opencode |
+| `docs/ARCHITECTURE.md` | how the pieces fit together |
 
 ## Build and run
 
@@ -68,9 +76,12 @@ Global (every opencode project):
 ./install.sh
 ```
 
-This copies `pet.js` into `~/.config/opencode/plugins/clawd/` and registers it in
-`~/.config/opencode/opencode.json`. OpenCode watches its config and reloads the
-plugin automatically. Re-run `install.sh` after editing `pet.js`.
+This copies `pet/pet.js` into `~/.config/opencode/plugins/clawd/` and registers it
+in `~/.config/opencode/opencode.json`. OpenCode watches its config and reloads
+the plugin automatically. Re-run `install.sh` after editing the plugin.
+
+The plugin package in `pet/` is publishable (`npm publish` from `pet/`); it
+targets opencode V2 and falls back to a minimal V1 hook set.
 
 ## HTTP protocol
 
@@ -91,10 +102,10 @@ pill; `ttl` is how long (seconds) the state holds before pet behaviour resumes.
 ## Behaviour model
 
 Instead of an if-chain, the pet keeps five slow drives (`energy`, `boredom`,
-`curiosity`, `attention`, `comfort`) and picks one of eight actions
-(`rest`, `watch`, `follow`, `pounce`, `wander`, `flourish`, `doze`, `sleep`)
-by utility. Curiosity spikes on fast cursor moves and direction changes, and
-decays while following the same cursor, which is what produces
+`curiosity`, `attention`, `comfort`) and picks one of nine actions
+(`rest`, `watch`, `follow`, `pounce`, `wander`, `play`, `flourish`, `doze`,
+`sleep`) by utility. Curiosity spikes on fast cursor moves and direction
+changes, and decays while following the same cursor, which is what produces
 "follow until bored". Actions have a minimum commitment time and only switch
 when another action wins by a hysteresis margin, so poses don't flicker.
 
