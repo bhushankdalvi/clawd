@@ -458,7 +458,9 @@ final class PetView: NSView {
     private var pressStartOrigin = NSPoint.zero
     private var dragged = false
 
-    static let boxRect = NSRect(x: 14, y: 42, width: 84, height: 56)
+    // Matches box_ref_spec.json: the box's bottom edge sits 1px below Clawd's
+    // foot line, so his feet rest on the ground while the box wraps around him.
+    static let boxRect = NSRect(x: 14, y: 38.5, width: 84, height: 56)
 
     override var isFlipped: Bool { false }
 
