@@ -914,6 +914,10 @@ final class PetController {
     private var toyHopVelocity: CGFloat = 0
     private var nextToyHopAt = Date.distantPast
     private var nextToyAllowed = Date.distantPast
+    private var toyHiddenUntil = Date.distantPast
+    private var toyIsLaser = false
+    private var laserTarget = NSPoint.zero
+    private var nextLaserMoveAt = Date.distantPast
 
     private var followStartedAt = Date.distantPast
     private var followCooldownUntil = Date.distantPast
@@ -1522,6 +1526,10 @@ final class PetController {
         toyDirection = Bool.random() ? 1 : -1
         toyHopY = 0
         toyHopVelocity = 0
+        toyHiddenUntil = .distantPast
+        toyIsLaser = name == "laser_dot"
+        laserTarget = NSPoint(x: toyX, y: 0)
+        nextLaserMoveAt = .distantPast
         nextToyHopAt = Date().addingTimeInterval(1.5)
         toyRolls = ["ball", "bell_ball", "paper_ball", "yarn_pink", "yarn_blue"].contains(name)
             || reactive == "ball_roll" || reactive == "yarn_roll"
@@ -1562,7 +1570,25 @@ final class PetController {
         let width = CGFloat(frame.width) * PetView.scale
         let maxX = max(PetView.spriteRect.maxX, view.bounds.width - width - 6)
 
-        if toyRolls {
+        if toyIsLaser {
+            // The dot darts around, even across Clawd - it's just light.
+            if now >= nextLaserMoveAt {
+                laserTarget = NSPoint(
+                    x: CGFloat.random(in: 40...max(41, view.bounds.width - width - 20)),
+                    y: CGFloat.random(in: 0...30)
+                )
+                nextLaserMoveAt = now.addingTimeInterval(Double.random(in: 0.4...1.2))
+            }
+            let dx = laserTarget.x - toyX
+            let dy = laserTarget.y - toyHopY
+            let distance = hypot(dx, dy)
+            if distance > 1 {
+                let speed = min(6.0, distance)
+                toyX += dx / distance * speed
+                toyHopY += dy / distance * speed
+                changed = true
+            }
+        } else if toyRolls {
             toyX += toyDirection * 1.1
             if toyX <= PetView.spriteRect.maxX {
                 toyX = PetView.spriteRect.maxX
@@ -1577,18 +1603,26 @@ final class PetController {
             toyX = PetView.spriteRect.maxX
         }
 
-        if toyHopY == 0, actionPose == "wiggle", now >= nextToyHopAt {
-            toyHopVelocity = 3.0
-            nextToyHopAt = now.addingTimeInterval(Double.random(in: 0.8...1.6))
-        }
-        if toyHopY > 0 || toyHopVelocity > 0 {
-            toyHopVelocity -= 0.2
-            toyHopY = max(0, toyHopY + toyHopVelocity)
-            if toyHopY == 0 { toyHopVelocity = 0 }
-            changed = true
+        if !toyIsLaser {
+            if toyHopY == 0, actionPose == "wiggle", now >= nextToyHopAt {
+                toyHopVelocity = 3.0
+                nextToyHopAt = now.addingTimeInterval(Double.random(in: 0.8...1.6))
+            }
+            if toyHopY > 0 || toyHopVelocity > 0 {
+                let wasAirborne = toyHopY > 0
+                toyHopVelocity -= 0.2
+                toyHopY = max(0, toyHopY + toyHopVelocity)
+                if toyHopY == 0 { toyHopVelocity = 0 }
+                if wasAirborne, toyHopY == 0 {
+                    // Caught under the paw: vanish for a beat, then reappear elsewhere.
+                    toyHiddenUntil = now.addingTimeInterval(0.5)
+                    toyX = Bool.random() ? PetView.spriteRect.maxX : maxX
+                }
+                changed = true
+            }
         }
 
-        view.toyFrame = frame
+        view.toyFrame = now < toyHiddenUntil ? nil : frame
         view.toyOrigin = NSPoint(x: toyX, y: toyHopY)
         if changed { view.needsDisplay = true }
     }
