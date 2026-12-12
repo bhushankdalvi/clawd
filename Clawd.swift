@@ -1761,29 +1761,6 @@ final class PetController {
         switchAction(.play, now: now)
     }
 
-    func forceBoxSit() {
-        let now = Date()
-        manualPose = nil
-        manualUntil = .distantPast
-        agentPose = nil
-        agentUntil = .distantPast
-        switchAction(.sleep, now: now)
-        if let toy {
-            let back = toy.reactiveFrames(name: "box_sit_back")
-            let front = toy.reactiveFrames(name: "box_sit_front")
-            if !back.isEmpty, !front.isEmpty {
-                boxSitting = true
-                boxBackFrames = back
-                boxFrontFrames = front
-                boxFrameIndex = 0
-                boxElapsed = 0
-                NSLog("pet: forced box sit")
-            } else {
-                NSLog("pet: box frames missing")
-            }
-        }
-    }
-
     func showContextMenu() {
         guard let menu = contextMenu else { return }
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
@@ -1852,10 +1829,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         playToy.target = self
         menu.addItem(playToy)
 
-        let boxSit = NSMenuItem(title: "Box sit", action: #selector(boxSit(_:)), keyEquivalent: "")
-        boxSit.target = self
-        menu.addItem(boxSit)
-
         let behaviours = NSMenuItem(title: "Behaviours", action: #selector(toggleBehaviours(_:)), keyEquivalent: "")
         behaviours.target = self
         behaviours.state = .on
@@ -1887,10 +1860,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func playWithToy(_ sender: NSMenuItem) {
         controller?.forcePlay()
-    }
-
-    @objc private func boxSit(_ sender: NSMenuItem) {
-        controller?.forceBoxSit()
     }
 
     @objc private func toggleBehaviours(_ sender: NSMenuItem) {

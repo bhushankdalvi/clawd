@@ -1,0 +1,77 @@
+{
+  "units": "pixels, y down, 1x",
+  "canvas": [
+    24,
+    32
+  ],
+  "boxCell": {
+    "x": 0,
+    "top": 10,
+    "bottomEdgeExclusive": 26,
+    "bottomEdgeFromCanvasBottom": 6,
+    "size": [
+      24,
+      16
+    ]
+  },
+  "drawOrder": [
+    "box_sit_back (sheet row 4)",
+    "clawd frame",
+    "box_sit_front (sheet row 5)"
+  ],
+  "clawdX": 0,
+  "frameIndexUsed": 0,
+  "states": {
+    "idle": {
+      "clawdFrameTopRelBoxTop": -5,
+      "clawdFrameBottomEdgeRelBoxBottomEdge": 3,
+      "clawdFrameTopCanvasY": 5,
+      "clawdFrameBottomEdgeCanvasY": 29,
+      "clawdFootLineCanvasY": 25,
+      "footLineRelBoxBottomEdge": -1,
+      "clawdOpaqueRowsInFrame": [
+        10,
+        19
+      ],
+      "clawdOpaqueRowsCanvas": [
+        15,
+        24
+      ],
+      "clawdSourceRow": 0
+    },
+    "sleep": {
+      "clawdFrameTopRelBoxTop": -5,
+      "clawdFrameBottomEdgeRelBoxBottomEdge": 3,
+      "clawdFrameTopCanvasY": 5,
+      "clawdFrameBottomEdgeCanvasY": 29,
+      "clawdFootLineCanvasY": 25,
+      "footLineRelBoxBottomEdge": -1,
+      "clawdOpaqueRowsInFrame": [
+        6,
+        19
+      ],
+      "clawdOpaqueRowsCanvas": [
+        11,
+        24
+      ],
+      "clawdSourceRow": 4
+    },
+    "loaf": {
+      "clawdFrameTopRelBoxTop": -7,
+      "clawdFrameBottomEdgeRelBoxBottomEdge": 1,
+      "clawdFrameTopCanvasY": 3,
+      "clawdFrameBottomEdgeCanvasY": 27,
+      "clawdFootLineCanvasY": 23,
+      "footLineRelBoxBottomEdge": -3,
+      "clawdOpaqueRowsInFrame": [
+        13,
+        19
+      ],
+      "clawdOpaqueRowsCanvas": [
+        16,
+        22
+      ],
+      "clawdSourceRow": 30
+    }
+  }
+}
