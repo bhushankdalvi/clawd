@@ -1090,6 +1090,11 @@ final class PetController {
 
     // MARK: tick
 
+    private static let mirrorSafePoses: Set<String> = [
+        "idle", "walk", "wiggle", "pounce", "sleep", "sleepy", "loaf",
+        "lookaround", "bored", "wink", "shy", "happy",
+    ]
+
     private func tick() {
         let now = Date()
         let dt = max(0, min(now.timeIntervalSince(lastTick), 0.1))
@@ -1112,11 +1117,14 @@ final class PetController {
         let base = resolveBase(now: now)
         updateBoxAndBob(now: now, dt: dt, basePose: base.pose)
         var changed = false
-        if player.facingLeft != facingLeft {
-            player.facingLeft = facingLeft
+        changed = player.show(base.pose, caption: base.caption) || changed
+        // Mirror only poses without props/glyphs: a flipped wave or celebrate
+        // tick reads wrong. Everything else (toy, box, caption) never mirrors.
+        let wantFlip = facingLeft && Self.mirrorSafePoses.contains(player.pose)
+        if player.facingLeft != wantFlip {
+            player.facingLeft = wantFlip
             changed = true
         }
-        changed = player.show(base.pose, caption: base.caption) || changed
         changed = player.tick(dt) || changed
         if changed { view.needsDisplay = true }
 
@@ -1335,7 +1343,10 @@ final class PetController {
     }
 
     private func updateFacing() {
-        if action == .play {
+        if boxSitting {
+            // The box is never mirrored, so neither is Clawd inside it.
+            facingLeft = false
+        } else if action == .play {
             facingLeft = false
         } else if action == .follow || action == .pounce {
             let dx = percepts.cursor.x - window.frame.midX
